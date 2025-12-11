@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <base target="_top">
+  <!-- Bootstrap CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- Bootstrap Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+  <?!= include('Stylesheet'); ?>
+</head>
+
+<body class="bg-light">
+
+  <!-- Navigation -->
+  <nav id="main-nav" class="navbar navbar-expand-lg navbar-dark bg-primary d-none sticky-top">
+    <div class="container-fluid">
+      <a class="navbar-brand" href="#"><i class="bi bi-buildings-fill"></i> Pycop Church</a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="navbarNav">
+        <ul class="navbar-nav ms-auto">
+          <li class="nav-item">
+            <a class="nav-link active" href="javascript:void(0)"
+              onclick="event.preventDefault(); showDashboard()">Members</a>
+          </li>
+          <li class="nav-item">
+            <!-- FIXED: Added preventDefault and safe href -->
+            <a class="nav-link" href="javascript:void(0)" onclick="event.preventDefault(); showAddMember()">Add
+              Member</a>
+          </li>
+          <li class="nav-item">
+            <span class="nav-link text-white-50" id="user-display"></span>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="javascript:void(0)" onclick="event.preventDefault(); logout()">Logout</a>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+  <!-- LOADING SPINNER -->
+  <div id="loader" class="d-none text-center mt-5">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Loading...</span>
+    </div>
+  </div>
+
+  <!-- VIEW: LOGIN -->
+  <div id="login-view" class="container mt-5">
+    <div class="row justify-content-center">
+      <div class="col-md-4">
+        <div class="card shadow">
+          <div class="card-body p-4">
+            <h3 class="text-center mb-4">Login</h3>
+            <form onsubmit="handleLogin(event)">
+              <div class="mb-3">
+                <label class="form-label">Username</label>
+                <input type="text" id="login-username" class="form-control" required>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Password</label>
+                <input type="password" id="login-password" class="form-control" required>
+              </div>
+              <div id="login-error" class="text-danger mb-3 small"></div>
+              <button type="submit" class="btn btn-primary w-100">Sign In</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW: DASHBOARD -->
+  <div id="dashboard-view" class="container mt-4 d-none">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h2>Member Directory</h2>
+      <div>
+        <!-- NEW BUTTON ADDED HERE -->
+        <button class="btn btn-outline-primary btn-sm me-2" onclick="showAddActivity()">
+          <i class="bi bi-calendar-event"></i> Add Activity
+        </button>
+        <button class="btn btn-success btn-sm" onclick="showAddMember()">
+          <i class="bi bi-plus-lg"></i> New Member
+        </button>
+      </div>
+    </div>
+
+    <!-- NEW: HEADLINE STATS / FILTERS -->
+    <div class="row mb-4">
+      <div class="col-md-3 col-6 mb-2">
+        <div class="card stat-card active-filter" id="filter-all" onclick="applyStatusFilter('All')">
+          <div class="card-body text-center p-2">
+            <h3 id="count-all" class="mb-0 fw-bold">0</h3>
+            <small>Total Cathedral Youth</small>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3 col-6 mb-2">
+        <div class="card stat-card" id="filter-member" onclick="applyStatusFilter('Member')">
+          <div class="card-body text-center p-2">
+            <h3 id="count-member" class="mb-0 fw-bold">0</h3>
+            <small>Members</small>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3 col-6 mb-2">
+        <div class="card stat-card" id="filter-steward" onclick="applyStatusFilter('Steward')">
+          <div class="card-body text-center p-2">
+            <h3 id="count-steward" class="mb-0 fw-bold">0</h3>
+            <small>Stewards & Execs</small>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3 col-6 mb-2">
+        <div class="card stat-card" id="filter-first" onclick="applyStatusFilter('First Timer')">
+          <div class="card-body text-center p-2">
+            <h3 id="count-first" class="mb-0 fw-bold">0</h3>
+            <small>First Timers</small>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- END NEW SECTION -->
+
+    <!-- Search -->
+    <div class="row mb-3">
+      <!-- Modified: Changed onkeyup to call general filter function -->
+      <div class="col-md-12">
+        <input type="text" id="search-input" class="form-control" placeholder="Search Name, Phone, Address, or Unit..."
+          onkeyup="runGlobalFilter()">
+      </div>
+    </div>
+
+    <!-- Member Grid -->
+    <div class="row" id="member-grid">
+      <!-- Cards injected here -->
+    </div>
+  </div>
+
+  <!-- VIEW: MEMBER DETAIL & LOGS -->
+  <div id="detail-view" class="container mt-4 d-none">
+    <button class="btn btn-outline-secondary mb-3" onclick="showDashboard()">&larr; Back</button>
+
+    <div class="row">
+      <!-- Profile Card -->
+      <div class="col-md-4">
+        <div class="card shadow-sm mb-4">
+          <div class="card-header bg-primary text-white text-center" id="detail-header">
+            <h4 id="detail-name" class="mb-0"></h4>
+            <div class="mt-2">
+              <span id="detail-id" class="badge bg-light text-dark"></span>
+              <!-- NEW EDIT BUTTON -->
+              <button class="btn btn-sm btn-outline-light ms-2" onclick="openEditMemberModal()">
+                <i class="bi bi-pencil-square"></i> Edit Profile
+              </button>
+            </div>
+          </div>
+
+        </div>
+        <div class="card-body">
+          <ul class="list-group list-group-flush">
+            <li class="list-group-item"><strong>Status:</strong> <span id="detail-status"></span></li>
+            <li class="list-group-item"><strong>Unit:</strong> <span id="detail-unit"></span></li>
+            <li class="list-group-item"><strong>Phone:</strong> <span id="detail-phone"></span></li>
+            <li class="list-group-item"><strong>Email:</strong> <span id="detail-email"></span></li>
+            <li class="list-group-item"><strong>Address:</strong> <span id="detail-address"></span></li>
+            <li class="list-group-item"><strong>Birthday:</strong> <span id="detail-dob"></span></li>
+            <li class="list-group-item"><strong>Relationship:</strong> <span id="detail-rel"></span></li>
+            <li class="list-group-item"><strong>Spiritual Growth:</strong> <span id="detail-growth"></span></li>
+            <li class="list-group-item"><strong>District:</strong> <span id="detail-district"></span></li>
+            <li class="list-group-item"><strong>Current Location:</strong> <span id="detail-location"></span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Logs Section -->
+    <div class="col-md-8">
+      <div class="card shadow-sm">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+          <!-- UI CHANGE HERE -->
+          <h5 class="mb-0">Care Log</h5>
+          <button class="btn btn-sm btn-primary" onclick="toggleLogForm()">Add Care Log</button>
+        </div>
+
+        <!-- Add Log Form (Hidden by default) -->
+        <div id="log-form-container" class="card-body bg-light border-bottom d-none">
+          <h6>New Log Entry</h6>
+          <form onsubmit="submitLog(event)">
+            <input type="hidden" id="log-member-id">
+            <div class="row mb-2">
+              <div class="col">
+                <select id="log-type" class="form-select" required>
+                  <option value="General">General Observation</option>
+                  <option value="Pastoral Care">Pastoral Care</option>
+                  <option value="Attendance">Attendance</option>
+                  <option value="Disciplinary">Disciplinary</option>
+                </select>
+              </div>
+              <div class="col">
+                <select id="log-privacy" class="form-select" required>
+                  <option value="General">General</option>
+                  <option value="Confidential">Confidential</option>
+                  <option value="Private">Private</option>
+                </select>
+              </div>
+            </div>
+            <div class="mb-2">
+              <textarea id="log-content" class="form-control" rows="3" placeholder="Enter notes here..."
+                required></textarea>
+            </div>
+            <button type="submit" class="btn btn-success btn-sm">Save Log</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="toggleLogForm()">Cancel</button>
+          </form>
+        </div>
+
+        <!-- Logs History -->
+        <div class="card-body p-0" style="max-height: 500px; overflow-y: auto;">
+          <div id="logs-list" class="list-group list-group-flush">
+            <!-- Logs injected here -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  </div>
+
+  <!-- VIEW: ADD MEMBER -->
+  <div id="add-member-view" class="container mt-4 d-none">
+    <button class="btn btn-outline-secondary mb-3" onclick="showDashboard()">&larr; Cancel</button>
+    <div class="card shadow">
+      <div class="card-header bg-success text-white">
+        <h4 class="mb-0">Register New Member</h4>
+      </div>
+      <div class="card-body">
+        <form onsubmit="submitNewMember(event)">
+          <div class="row mb-3">
+            <div class="col-md-6">
+              <label>First Name</label>
+              <input type="text" id="new-fname" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+              <label>Last Name</label>
+              <input type="text" id="new-lname" class="form-control" required>
+            </div>
+          </div>
+
+          <div class="row mb-3">
+            <div class="col-md-4">
+              <label>Gender</label>
+              <select id="new-gender" class="form-select" required>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label>Birthday</label>
+              <input type="date" id="new-dob" class="form-control" required>
+            </div>
+            <div class="col-md-4">
+              <label>Phone</label>
+              <input type="tel" id="new-phone" class="form-control">
+            </div>
+          </div>
+
+          <div class="row mb-3">
+            <div class="col-md-6">
+              <label>Email</label>
+              <input type="email" id="new-email" class="form-control">
+            </div>
+            <div class="col-md-6">
+              <label>Address</label>
+              <input type="text" id="new-address" class="form-control">
+            </div>
+          </div>
+
+          <hr>
+
+          <div class="row mb-3">
+            <div class="col-md-6">
+              <label>Relationship Status</label>
+              <select id="new-rel-status" class="form-select dynamic-select" data-config="RelationshipStatus"></select>
+            </div>
+            <div class="col-md-6">
+              <label>Career Status</label>
+              <select id="new-career" class="form-select dynamic-select" data-config="CareerStatus"></select>
+            </div>
+          </div>
+
+          <!-- EXISTING ROW (Progression / Unit) -->
+          <div class="row mb-3">
+            <div class="col-md-6">
+              <label>Progression Status</label>
+              <select id="new-progression" class="form-select dynamic-select" data-config="ProgressionStatus"></select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Unit(s)</label>
+              <div id="new-unit-container" class="border rounded p-2 bg-white"
+                style="max-height: 150px; overflow-y: auto;">
+                <small class="text-muted">Loading units...</small>
+              </div>
+            </div>
+          </div>
+
+          <!-- NEW ROW: Spiritual Growth, District, Location -->
+          <div class="row mb-4">
+            <div class="col-md-4">
+              <label>Spiritual Growth</label>
+              <!-- data-config MUST Match Cell E1 exactly -->
+              <select id="new-growth" class="form-select dynamic-select" data-config="Spiritual Growth"></select>
+            </div>
+            <div class="col-md-4">
+              <label>District</label>
+              <!-- data-config MUST Match Cell H1 exactly -->
+              <select id="new-district" class="form-select dynamic-select" data-config="District"></select>
+            </div>
+            <div class="col-md-4">
+              <label>Current Location</label>
+              <!-- data-config MUST Match Cell F1 exactly -->
+              <select id="new-location" class="form-select dynamic-select" data-config="Current Location"></select>
+            </div>
+          </div>
+
+
+
+          <button type="submit" class="btn btn-success w-100 btn-lg">Register Member</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW: ADD ACTIVITY -->
+  <div id="add-activity-view" class="container mt-4 d-none">
+    <button class="btn btn-outline-secondary mb-3" onclick="showDashboard()">&larr; Cancel</button>
+    <div class="card shadow">
+      <div class="card-header bg-primary text-white">
+        <h4 class="mb-0">Log Church Activity</h4>
+      </div>
+      <div class="card-body">
+        <form onsubmit="submitNewActivity(event)">
+
+          <!-- Row 1: Type, Date, Attendance -->
+          <div class="row mb-3">
+            <div class="col-md-4">
+              <label class="form-label">Activity Type</label>
+              <select id="act-type" class="form-select dynamic-select" data-config="ActivityType" required>
+                <option value="">Loading...</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Date of Activity</label>
+              <input type="date" id="act-date" class="form-control" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Attendance (Number)</label>
+              <input type="number" id="act-attendance" class="form-control" placeholder="0" min="0" required>
+            </div>
+          </div>
+
+          <!-- Row 2: Purpose -->
+          <div class="mb-3">
+            <label class="form-label">Purpose / Goal</label>
+            <input type="text" id="act-purpose" class="form-control" placeholder="Short summary of the purpose"
+              required>
+          </div>
+
+          <!-- Row 3: Agenda & Comment -->
+          <div class="row mb-3">
+            <div class="col-md-6">
+              <label class="form-label">Agenda</label>
+              <textarea id="act-agenda" class="form-control" rows="3" placeholder="List key agenda items..."></textarea>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">General Comment</label>
+              <textarea id="act-comment" class="form-control" rows="3" placeholder="General observations..."></textarea>
+            </div>
+          </div>
+
+          <!-- Row 4: Challenges -->
+          <div class="mb-3">
+            <label class="form-label">Challenges / Issues Faced</label>
+            <textarea id="act-challenge" class="form-control" rows="2"
+              placeholder="Any difficulties encountered?"></textarea>
+          </div>
+
+          <button type="submit" class="btn btn-primary w-100 btn-lg">Save Activity Log</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EDIT MEMBER -->
+  <div class="modal fade" id="editMemberModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        <div class="modal-header bg-warning">
+          <h5 class="modal-title text-dark">Edit Member Details</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <form onsubmit="submitEditMember(event)">
+            <input type="hidden" id="edit-member-id">
+
+            <div class="row mb-3">
+              <div class="col-6">
+                <label>First Name</label>
+                <input type="text" id="edit-fname" class="form-control" required>
+              </div>
+              <div class="col-6">
+                <label>Last Name</label>
+                <input type="text" id="edit-lname" class="form-control" required>
+              </div>
+            </div>
+
+            <div class="row mb-3">
+              <div class="col-4">
+                <label>Gender</label>
+                <select id="edit-gender" class="form-select">
+                  <option>Male</option>
+                  <option>Female</option>
+                </select>
+              </div>
+              <div class="col-4">
+                <label>Birthday</label>
+                <input type="text" id="edit-dob" class="form-control" placeholder="YYYY-MM-DD">
+              </div>
+              <div class="col-4">
+                <label>Phone</label>
+                <input type="text" id="edit-phone" class="form-control">
+              </div>
+            </div>
+
+            <div class="row mb-3">
+              <div class="col-6"><label>Email</label><input type="text" id="edit-email" class="form-control"></div>
+              <div class="col-6"><label>Address</label><input type="text" id="edit-address" class="form-control"></div>
+            </div>
+
+            <!-- Config Driven Fields -->
+            <div class="row mb-3">
+              <div class="col-4"><label>Rel Status</label><select id="edit-rel" class="form-select dynamic-select"
+                  data-config="RelationshipStatus"></select></div>
+              <div class="col-4"><label>Career</label><select id="edit-career" class="form-select dynamic-select"
+                  data-config="CareerStatus"></select></div>
+              <div class="col-4"><label>Progression</label><select id="edit-prog" class="form-select dynamic-select"
+                  data-config="ProgressionStatus"></select></div>
+            </div>
+
+            <div class="row mb-3">
+              <div class="col-4"><label>Spiritual Growth</label><select id="edit-growth"
+                  class="form-select dynamic-select" data-config="Spiritual Growth"></select></div>
+              <div class="col-4"><label>District</label><select id="edit-district" class="form-select dynamic-select"
+                  data-config="District"></select></div>
+              <div class="col-4"><label>Location</label><select id="edit-location" class="form-select dynamic-select"
+                  data-config="Current Location"></select></div>
+            </div>
+
+            <div class="mb-3">
+              <label>Unit(s)</label>
+              <!-- Specific Container for Edit Modal -->
+              <div id="edit-unit-container" class="border rounded p-2" style="max-height: 150px; overflow-y: auto;">
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-warning w-100">Save Changes</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EDIT LOG -->
+  <div class="modal fade" id="editLogModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header bg-secondary text-white">
+          <h5 class="modal-title">Edit Log Entry</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <form onsubmit="submitEditLog(event)">
+            <input type="hidden" id="edit-log-id">
+            <input type="hidden" id="edit-log-mem-id"> <!-- To refresh view -->
+
+            <div class="mb-3">
+              <label>Type</label>
+              <select id="edit-log-type" class="form-select">
+                <option value="General">General Observation</option>
+                <option value="Pastoral Care">Pastoral Care</option>
+                <option value="Attendance">Attendance</option>
+                <option value="Disciplinary">Disciplinary</option>
+              </select>
+            </div>
+            <div class="mb-3">
+              <label>Privacy</label>
+              <select id="edit-log-privacy" class="form-select">
+                <option value="General">General</option>
+                <option value="Confidential">Confidential</option>
+                <option value="Private">Private</option>
+              </select>
+            </div>
+            <div class="mb-3">
+              <label>Content</label>
+              <textarea id="edit-log-content" class="form-control" rows="4"></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary w-100">Update Log</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- Bootstrap Bundle with Popper -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <?!= include('JavaScript'); ?>
+</body>
+
+</html>

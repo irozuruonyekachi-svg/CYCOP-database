@@ -1,0 +1,625 @@
+<script>
+  // --- STATE MANAGEMENT ---
+  let currentUser = null;
+  let allMembers = [];
+  let configOptions = {};
+  let currentStatusFilter = 'All';
+  let currentMemberData = null; // Stores currently viewed member for editing
+
+  // --- NAVIGATION & UTILS ---
+  function showLoader(show) {
+    const loader = document.getElementById('loader');
+    if (loader) loader.classList.toggle('d-none', !show);
+  }
+
+  function switchView(viewId) {
+    const views = ['login-view', 'dashboard-view', 'detail-view', 'add-member-view', 'add-activity-view'];
+
+    // 1. Safe Hide: Hide all views
+    views.forEach(v => {
+      const el = document.getElementById(v);
+      if (el) el.classList.add('d-none');
+    });
+
+    // 2. Safe Show: Show requested view
+    const target = document.getElementById(viewId);
+    if (target) {
+      target.classList.remove('d-none');
+    } else {
+      console.error("View not found:", viewId);
+      // Fallback
+      const dash = document.getElementById('dashboard-view');
+      if (dash) dash.classList.remove('d-none');
+      return;
+    }
+
+    // 3. Toggle Nav Visibility
+    const nav = document.getElementById('main-nav');
+    if (nav) {
+      if (viewId === 'login-view') {
+        nav.classList.add('d-none');
+      } else {
+        nav.classList.remove('d-none');
+      }
+    }
+  }
+
+  // --- AUTH ---
+  function handleLogin(e) {
+    e.preventDefault();
+    const u = document.getElementById('login-username').value;
+    const p = document.getElementById('login-password').value;
+
+    showLoader(true);
+    google.script.run
+      .withSuccessHandler((res) => {
+        showLoader(false);
+        if (res.success) {
+          currentUser = res.user;
+          const display = document.getElementById('user-display');
+          if (display) display.textContent = `Hi, ${currentUser.fullName}`;
+
+          fetchConfig();
+          showDashboard();
+        } else {
+          document.getElementById('login-error').innerText = res.message;
+        }
+      })
+      .attemptLogin(u, p);
+  }
+
+  function logout() {
+    currentUser = null;
+    document.getElementById('login-username').value = '';
+    document.getElementById('login-password').value = '';
+    switchView('login-view');
+  }
+
+  // --- DASHBOARD ---
+  function showDashboard() {
+    switchView('dashboard-view');
+    showLoader(true);
+    google.script.run
+      .withSuccessHandler((members) => {
+        allMembers = members;
+        calculateStats();
+        applyStatusFilter('All');
+        showLoader(false);
+      })
+      .getDashboardData();
+  }
+
+  function calculateStats() {
+    let counts = { all: allMembers.length, member: 0, steward: 0, first: 0 };
+    allMembers.forEach(m => {
+      const status = (m.ProgressionStatus || "").trim();
+      if (status === 'Member') counts.member++;
+      if (status === 'Steward' || status === 'Executive') counts.steward++;
+      if (status === 'First Timer') counts.first++;
+    });
+    // Safely update DOM
+    if (document.getElementById('count-all')) {
+      document.getElementById('count-all').textContent = counts.all;
+      document.getElementById('count-member').textContent = counts.member;
+      document.getElementById('count-steward').textContent = counts.steward;
+      document.getElementById('count-first').textContent = counts.first;
+    }
+  }
+
+  function applyStatusFilter(filterType) {
+    currentStatusFilter = filterType;
+    document.querySelectorAll('.stat-card').forEach(el => el.classList.remove('active-filter'));
+
+    let activeId = 'filter-all';
+    if (filterType === 'Member') activeId = 'filter-member';
+    if (filterType === 'Steward') activeId = 'filter-steward';
+    if (filterType === 'First Timer') activeId = 'filter-first';
+
+    const target = document.getElementById(activeId);
+    if (target) target.classList.add('active-filter');
+    runGlobalFilter();
+  }
+
+  function runGlobalFilter() {
+    const q = document.getElementById('search-input').value.toLowerCase();
+    const filtered = allMembers.filter(m => {
+      const matchesSearch =
+        String(m.FirstName || "").toLowerCase().includes(q) ||
+        String(m.LastName || "").toLowerCase().includes(q) ||
+        String(m.Phone || "").toLowerCase().includes(q) ||
+        String(m.Address || "").toLowerCase().includes(q) ||
+        String(m.Unit || "").toLowerCase().includes(q);
+
+      let matchesStatus = false;
+      const status = (m.ProgressionStatus || "").trim();
+
+      if (currentStatusFilter === 'All') matchesStatus = true;
+      else if (currentStatusFilter === 'Member') matchesStatus = (status === 'Member');
+      else if (currentStatusFilter === 'Steward') matchesStatus = (status === 'Steward' || status === 'Executive');
+      else if (currentStatusFilter === 'First Timer') matchesStatus = (status === 'First Timer');
+
+      return matchesSearch && matchesStatus;
+    });
+    renderMembers(filtered);
+  }
+
+  function renderMembers(members) {
+    const grid = document.getElementById('member-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    if (members.length === 0) {
+      grid.innerHTML = '<div class="alert alert-info">No members found.</div>';
+      return;
+    }
+
+    let html = '';
+    members.forEach(m => {
+      html += `
+        <div class="col-md-4 col-sm-6 mb-4">
+          <div class="card member-card h-100 shadow-sm" onclick="showMemberDetail('${m.MemberID}')" style="cursor:pointer; transition: transform 0.2s;">
+            <div class="card-body">
+              <div class="d-flex justify-content-between">
+                <h5 class="card-title text-primary">${m.FirstName} ${m.LastName}</h5>
+                <small class="text-muted">${m.MemberID}</small>
+              </div>
+              <span class="badge bg-secondary">${m.Unit || 'No Unit'}</span>
+              <span class="badge bg-info text-dark">${m.ProgressionStatus || 'Unknown'}</span>
+              <p class="card-text mt-2 text-muted small"><i class="bi bi-telephone"></i> ${m.Phone}</p>
+            </div>
+          </div>
+        </div>
+      `;
+    });
+    grid.innerHTML = html;
+  }
+
+  // --- DETAILS & CARE LOGS ---
+  function showMemberDetail(id) {
+    switchView('detail-view');
+    showLoader(true);
+
+    google.script.run
+      .withSuccessHandler(res => {
+        const m = res.member;
+        currentMemberData = m; // SAVE for Editing
+        const logs = res.logs;
+
+        // Populate Info
+        document.getElementById('detail-name').innerText = `${m.FirstName} ${m.LastName}`;
+        document.getElementById('detail-id').innerText = m.MemberID;
+        document.getElementById('detail-status').innerText = m.ProgressionStatus;
+        document.getElementById('detail-unit').innerText = m.Unit;
+        document.getElementById('detail-phone').innerText = m.Phone;
+        document.getElementById('detail-email').innerText = m.Email;
+        document.getElementById('detail-address').innerText = m.Address;
+        document.getElementById('detail-dob').innerText = m.Birthday;
+        document.getElementById('detail-rel').innerText = m.RelationshipStatus;
+        // Try both with and without space to be safe against Spreadsheet Header variations
+        document.getElementById('detail-growth').innerText = m["Spiritual Growth"] || m.SpiritualGrowth || "N/A";
+        document.getElementById('detail-district').innerText = m.District || "N/A";
+        document.getElementById('detail-location').innerText = m["Current Location"] || m.CurrentLocation || "N/A";
+
+        // GENDER BASED STYLING
+        const header = document.getElementById('detail-header');
+        if (header) {
+          if ((m.Gender || "").trim().toLowerCase() === 'female') {
+            header.classList.remove('bg-primary');
+            header.classList.add('bg-female');
+          } else {
+            // Default to Blue (Male)
+            header.classList.remove('bg-female');
+            header.classList.add('bg-primary');
+          }
+        }
+
+        // Hidden field for logging
+        document.getElementById('log-member-id').value = m.MemberID;
+
+        // Render Logs
+        renderLogs(logs);
+
+        // Hide log form if open
+        const logForm = document.getElementById('log-form-container');
+        if (logForm) logForm.classList.add('d-none');
+
+        showLoader(false);
+      })
+
+      .getMemberDetailsAndLogs(id, currentUser.userId);
+  }
+
+  function renderLogs(logs) {
+    const list = document.getElementById('logs-list');
+    if (!list) return;
+
+    if (logs.length === 0) {
+      list.innerHTML = '<div class="list-group-item text-muted">No logs recorded yet.</div>';
+      return;
+    }
+
+    let html = '';
+    logs.forEach(l => {
+      let badgeClass = 'bg-secondary';
+      if (l.type === 'Pastoral Care') badgeClass = 'bg-warning text-dark';
+      if (l.type === 'Disciplinary') badgeClass = 'bg-danger';
+
+      // Safe string for onclick function
+      const safeContent = l.content.replace(/"/g, '&quot;');
+
+      // PERMISSION: Edit/Delete only if LoggedBy matches CurrentUser
+      // "Generals" -> "Only members in assigned unit" check is done in Backend for the ACTION,
+      // but purely strictly speaking for UI, we can just check ID match as a baseline.
+      // If backend logic is stricter, fine.
+
+      let actions = '';
+      if (l.loggedByUserId === currentUser.userId) {
+        actions = `
+             <i class="bi bi-pencil-square text-primary" style="cursor:pointer" onclick='openEditLog("${l.logId}", "${l.type}", "${l.privacy}", "${safeContent}", "${document.getElementById("detail-id").innerText}")'></i>
+             <i class="bi bi-trash text-danger ms-2" style="cursor:pointer" onclick='deleteLog("${l.logId}", "${document.getElementById("detail-id").innerText}")'></i>
+         `;
+      }
+
+      html += `
+        <div class="list-group-item">
+          <div class="d-flex w-100 justify-content-between">
+            <h6 class="mb-1"><span class="badge ${badgeClass}">${l.type}</span> <small class="text-muted">by ${l.logger}</small></h6>
+            <div>${actions}</div>
+          </div>
+          <small class="text-muted d-block mb-1">${l.timestamp}</small>
+          <p class="mb-1 small">${l.content}</p>
+          <small class="text-muted fst-italic">Privacy: ${l.privacy}</small>
+        </div>
+      `;
+    });
+    list.innerHTML = html;
+  }
+
+  // --- LOG ACTIONS (ADD, EDIT, DELETE) ---
+
+  function toggleLogForm() {
+    const el = document.getElementById('log-form-container');
+    if (el) el.classList.toggle('d-none');
+  }
+
+  function submitLog(e) {
+    e.preventDefault();
+    const btn = e.submitter;
+    btn.disabled = true;
+    btn.innerText = "Saving...";
+
+    const logData = {
+      memberId: document.getElementById('log-member-id').value,
+      userId: currentUser.userId,
+      requestingUserId: currentUser.userId, // Added for security
+      type: document.getElementById('log-type').value,
+      privacy: document.getElementById('log-privacy').value,
+      content: document.getElementById('log-content').value
+    };
+
+    google.script.run
+      .withSuccessHandler(() => {
+        btn.disabled = false;
+        btn.innerText = "Save Log";
+        document.getElementById('log-content').value = ""; // Clear
+        toggleLogForm();
+        showMemberDetail(logData.memberId);
+      })
+
+      .saveLog(logData);
+  }
+
+
+  function openEditLog(id, type, privacy, content, memId) {
+    document.getElementById('edit-log-id').value = id;
+    document.getElementById('edit-log-mem-id').value = memId;
+    document.getElementById('edit-log-type').value = type;
+    document.getElementById('edit-log-privacy').value = privacy;
+    document.getElementById('edit-log-content').value = content;
+
+    const modal = new bootstrap.Modal(document.getElementById('editLogModal'));
+    modal.show();
+  }
+
+  function submitEditLog(e) {
+    e.preventDefault();
+    const btn = e.submitter;
+    btn.disabled = true;
+
+    const logData = {
+      logId: document.getElementById('edit-log-id').value,
+      type: document.getElementById('edit-log-type').value,
+      privacy: document.getElementById('edit-log-privacy').value,
+      content: document.getElementById('edit-log-content').value,
+      requestingUserId: currentUser.userId // Added
+    };
+    const memId = document.getElementById('edit-log-mem-id').value;
+
+    google.script.run.withSuccessHandler((res) => { // Accept res
+      // Check result
+      if (res && res.success === false) {
+        alert(res.message || "Error updating log");
+        btn.disabled = false;
+        return;
+      }
+
+      const el = document.getElementById('editLogModal');
+      const modal = bootstrap.Modal.getInstance(el);
+      modal.hide();
+      btn.disabled = false;
+      showMemberDetail(memId);
+    }).updateLogEntry(logData);
+  }
+
+  function deleteLog(logId, memId) {
+    if (!confirm("Are you sure you want to delete this log?")) return;
+
+    showLoader(true);
+    google.script.run.withSuccessHandler((res) => {
+      // Check result
+      if (res && res.success === false) {
+        alert(res.message || "Error deleting log");
+        showLoader(false);
+        return;
+      }
+      showMemberDetail(memId);
+    }).deleteLogEntry(logId, currentUser.userId);
+  }
+
+  // --- CONFIG & POPULATION ---
+
+  function fetchConfig() {
+    google.script.run.withSuccessHandler(config => {
+      configOptions = config;
+      populateDropdowns();
+    }).getConfigData();
+  }
+
+  function populateDropdowns() {
+    // 1. All Selects (Add & Edit)
+    const selects = document.querySelectorAll('.dynamic-select');
+    selects.forEach(sel => {
+      const key = sel.dataset.config;
+      if (configOptions[key] && Array.isArray(configOptions[key])) {
+        let opts = '<option value="">Select...</option>';
+        configOptions[key].forEach(opt => {
+          opts += `<option value="${opt}">${opt}</option>`;
+        });
+        sel.innerHTML = opts;
+      }
+    });
+
+    // 2. Multi-select Checkboxes (Unit)
+    if (configOptions['Unit']) {
+      const createChecks = (containerId, prefix) => {
+        const c = document.getElementById(containerId);
+        if (!c) return;
+        let html = '';
+        configOptions['Unit'].forEach(u => {
+          html += `
+            <div class="form-check">
+              <input class="form-check-input ${prefix}-unit-checkbox" type="checkbox" value="${u}" id="${prefix}-${u}">
+              <label class="form-check-label" for="${prefix}-${u}">${u}</label>
+            </div>`;
+        });
+        c.innerHTML = html;
+      };
+
+      createChecks('new-unit-container', 'new');
+      createChecks('edit-unit-container', 'edit');
+    }
+  }
+
+  // --- ADD MEMBER ---
+
+  function showAddMember() {
+    switchView('add-member-view');
+    if (Object.keys(configOptions).length > 0) populateDropdowns();
+  }
+
+  function submitNewMember(e) {
+    e.preventDefault();
+    showLoader(true);
+
+    // Gather Multi-Select Units
+    const checkedBoxes = document.querySelectorAll('.new-unit-checkbox:checked');
+    const selectedUnits = Array.from(checkedBoxes).map(cb => cb.value).join(', ');
+
+    const formObj = {
+      firstName: document.getElementById('new-fname').value,
+      lastName: document.getElementById('new-lname').value,
+      gender: document.getElementById('new-gender').value,
+      phone: document.getElementById('new-phone').value,
+      email: document.getElementById('new-email').value,
+      address: document.getElementById('new-address').value,
+      birthday: document.getElementById('new-dob').value,
+      relStatus: document.getElementById('new-rel-status').value,
+      progStatus: document.getElementById('new-progression').value,
+      careerStatus: document.getElementById('new-career').value,
+      unit: selectedUnits,
+      assignedTo: currentUser.userId,
+      // New Fields
+      spiritualGrowth: document.getElementById('new-growth').value,
+      district: document.getElementById('new-district').value,
+      currentLocation: document.getElementById('new-location').value
+    };
+
+    google.script.run
+      .withSuccessHandler((res) => {
+        showLoader(false);
+        if (res.success) {
+          alert(`Member Added Successfully! ID: ${res.newId}`);
+          e.target.reset();
+          document.querySelectorAll('.new-unit-checkbox').forEach(cb => cb.checked = false);
+          showDashboard();
+        }
+      })
+      .addNewMember(formObj);
+  }
+
+  // --- EDIT MEMBER ---
+
+  function openEditMemberModal() {
+    const m = currentMemberData;
+    if (!m) return;
+
+    // Fill Fields
+    document.getElementById('edit-member-id').value = m.MemberID;
+    document.getElementById('edit-fname').value = m.FirstName;
+    document.getElementById('edit-lname').value = m.LastName;
+    document.getElementById('edit-gender').value = m.Gender;
+    document.getElementById('edit-dob').value = m.Birthday;
+    document.getElementById('edit-phone').value = m.Phone;
+    document.getElementById('edit-email').value = m.Email;
+    document.getElementById('edit-address').value = m.Address;
+
+    // Selects
+    document.getElementById('edit-rel').value = m.RelationshipStatus;
+    document.getElementById('edit-career').value = m.CareerStatus;
+    document.getElementById('edit-prog').value = m.ProgressionStatus;
+    document.getElementById('edit-growth').value = m.SpiritualGrowth || "";
+    document.getElementById('edit-district').value = m.District || "";
+    document.getElementById('edit-location').value = m.CurrentLocation || "";
+
+    // Units (Checkbox Logic)
+    const unitStr = m.Unit || "";
+    const units = unitStr.split(',').map(s => s.trim());
+
+    document.querySelectorAll('.edit-unit-checkbox').forEach(cb => cb.checked = false);
+    units.forEach(u => {
+      const box = document.getElementById(`edit-${u}`);
+      if (box) box.checked = true;
+    });
+
+    // --- PERMISSION LOGIC ---
+    const role = (currentUser.role || "").toLowerCase().trim();
+
+    // Reset all disabled first
+    const inputs = document.querySelectorAll('#editMemberModal input, #editMemberModal select');
+    inputs.forEach(el => el.disabled = false);
+    // Always disable ID is good practice? No, ID field is hidden anyway.
+
+    // 1. Administrative Central
+    if (role === 'administrative central') {
+      document.getElementById('edit-growth').disabled = true;
+      document.getElementById('edit-rel').disabled = true;
+      document.getElementById('edit-district').disabled = true;
+    }
+    // 2. Pastoral Core
+    else if (role === 'pastoral core') {
+      document.querySelectorAll('.edit-unit-checkbox').forEach(cb => cb.disabled = true);
+    }
+    // 3. Generals
+    else if (role === 'generals') {
+      document.getElementById('edit-prog').disabled = true;
+      document.getElementById('edit-growth').disabled = true;
+      document.querySelectorAll('.edit-unit-checkbox').forEach(cb => cb.disabled = true);
+
+      // "Edit: Only members in assigned unit"
+      // If member NOT in unit, disable EVERYTHING?
+      // Check if any unit matches assigned unit.
+      const userUnit = (currentUser.assignedUnit || "").toString();
+      let isMemberInUserUnit = false;
+
+      // Using broad string check for safety on frontend
+      if (unitStr.includes(userUnit)) {
+        isMemberInUserUnit = true;
+      }
+
+      if (!isMemberInUserUnit) {
+        // Disable ALL inputs
+        inputs.forEach(el => el.disabled = true);
+        // Show warning?
+      }
+    }
+
+    const modal = new bootstrap.Modal(document.getElementById('editMemberModal'));
+    modal.show();
+  }
+
+  function submitEditMember(e) {
+    e.preventDefault();
+    const btn = e.submitter;
+    const originalText = btn.innerText;
+    btn.innerText = "Saving...";
+    btn.disabled = true;
+
+    // Gather Units
+    const checkedBoxes = document.querySelectorAll('.edit-unit-checkbox:checked');
+    const selectedUnits = Array.from(checkedBoxes).map(cb => cb.value).join(', ');
+
+    const formObj = {
+      memberId: document.getElementById('edit-member-id').value,
+      firstName: document.getElementById('edit-fname').value,
+      lastName: document.getElementById('edit-lname').value,
+      gender: document.getElementById('edit-gender').value,
+      phone: document.getElementById('edit-phone').value,
+      email: document.getElementById('edit-email').value,
+      address: document.getElementById('edit-address').value,
+      birthday: document.getElementById('edit-dob').value,
+      relStatus: document.getElementById('edit-rel').value,
+      progStatus: document.getElementById('edit-prog').value,
+      careerStatus: document.getElementById('edit-career').value,
+      unit: selectedUnits,
+      spiritualGrowth: document.getElementById('edit-growth').value,
+      district: document.getElementById('edit-district').value,
+      currentLocation: document.getElementById('edit-location').value,
+      requestingUserId: currentUser.userId
+    };
+
+    google.script.run.withSuccessHandler(res => {
+      btn.disabled = false;
+      btn.innerText = originalText;
+      if (res.success) {
+        const el = document.getElementById('editMemberModal');
+        const modal = bootstrap.Modal.getInstance(el);
+        modal.hide();
+        // Refresh details
+        showMemberDetail(formObj.memberId);
+      } else {
+        alert(res.message);
+      }
+    }).updateMemberDetails(formObj);
+  }
+
+  // --- ADD CHURCH ACTIVITY ---
+
+  function showAddActivity() {
+    switchView('add-activity-view');
+
+    const dateInput = document.getElementById('act-date');
+    if (dateInput) dateInput.valueAsDate = new Date();
+
+    if (Object.keys(configOptions).length > 0) {
+      populateDropdowns();
+    }
+  }
+
+  function submitNewActivity(e) {
+    e.preventDefault();
+    showLoader(true);
+
+    const formObj = {
+      type: document.getElementById('act-type').value,
+      date: document.getElementById('act-date').value,
+      attendance: document.getElementById('act-attendance').value,
+      purpose: document.getElementById('act-purpose').value,
+      agenda: document.getElementById('act-agenda').value,
+      comment: document.getElementById('act-comment').value,
+      challenge: document.getElementById('act-challenge').value,
+      userId: currentUser.userId
+    };
+
+    google.script.run
+      .withSuccessHandler((res) => {
+        showLoader(false);
+        if (res.success) {
+          alert("Activity Logged Successfully!");
+          e.target.reset();
+          document.getElementById('act-date').valueAsDate = new Date();
+          showDashboard();
+        }
+      })
+      .saveActivity(formObj);
+  }
+</script>

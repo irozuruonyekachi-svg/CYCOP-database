@@ -1,0 +1,80 @@
+User Role,privileges / Rule 
+coordinator,"Log Access 
+- View General Log: All Members
+- View Confidential Log: All Members
+- View Private Log: Only log inputted by user
+
+Log management
+- Add: All Members
+- Edit: Only log inputted by user
+- Delete: Only log inputted by user
+
+Edit Details of member
+- Change Progression Status: Enable
+- Change Spiritual Growth: Enable
+- Change CareerStatus: Enable      
+- Add or remove Unit: Enable
+- Change Relationship Status: Enable
+- Change Current Location: Enable
+- Change District: Enable
+- Change Name, Phone, Email, Address, Birthday: Enable
+- Delete Member: Enable"
+Administrative central ,"Log Access 
+- View General Log: All Members
+- View Private Log: Only log inputted by user
+
+Log management
+- Add: All Members
+- Edit: Only log inputted by user
+- Delete: Only log inputted by user
+
+Edit Details of member
+- Change Progression Status: Enable
+- Change Spiritual Growth: Disable
+- Change CareerStatus: Enable    
+- Add or remove Unit: Enable
+- Change Relationship Status: Disable
+- Change Current Location: Enable
+- Change District: Disable
+- Change Name, Phone, Email, Address, Birthday: Enable
+- Delete Member: Enable"
+Pastoral Core,"Log Access 
+- View General Log: All Members
+- View Confidential Log: All Members
+- View Private Log: Only log inputted by user
+
+Log management
+- Add: All Members
+- Edit: Only log inputted by user
+- Delete: Only log inputted by user
+
+Edit Details of member
+- Change Progression Status: Enable
+- Change Spiritual Growth: Enable
+- Change CareerStatus: Enable      
+- Add or remove Unit: Disable
+- Change Relationship Status: Enable
+- Change Current Location: Enable
+- Change District: Enable
+- Change Name, Phone, Email, Address, Birthday: Enable
+- Delete Member: Disable"
+Generals,"Log Access 
+- View General Log: All Members
+- View Confidential Log: Only members in assigned unit
+- View Private Log: Only log inputted by user
+
+Log management
+- Add: All Members
+- Edit: Only members in assigned unit
+- Delete: Only log inputted by user
+
+Edit Details of member
+- Change Progression Status: Disable
+- Change Spiritual Growth: Disable
+- Change CareerStatus: Enable      
+- Add or remove Unit: Disable
+- Change Relationship Status: Enable
+- Change Current Location: Enable
+- Change District: Enable
+- Change Name, Phone, Email, Address, Birthday: Enable
+- Delete Member: Disable"
